@@ -1,6 +1,27 @@
 # Changelog
 
-Versions 1.0.0 to 1.6.1 were built and used on game version 2.31; 1.7.0 and 1.7.1 are for 2.5. Shelved versions never replaced the installed one. Where only a range of dates is known, the range is given.
+Versions 1.0.0 to 1.6.1 were built and used on game version 2.31; 1.7.0 and later are for 2.5. Shelved versions never replaced the installed one. Where only a range of dates is known, the range is given.
+
+## 1.7.4 - 2026-11-29
+### Added
+- Brightness slider in the window (+0.0 to +6.0 EV in 0.5 steps, default +2.0; +1 EV is twice the light). Text and icons were hard to read in bright rooms because the screen material's light output is fixed while the game's exposure follows the scene. The archive holds 13 copies of the screen entity and mesh that differ only in that value; the slider picks which one is spawned. Changing it with the screen open reopens it.
+- Each brighter copy lowers the ray tracing bias by its boost, so the panel should not light the room more than before with ray or path tracing.
+
+Mock 88 of 88; all 13 entities round-tripped; the base copy is byte-identical to 1.7.2. Not run in game yet.
+
+## 1.7.3 - 2026-11-29
+### Fixed
+- The browser home page was drawn twice: scrolling showed a second set of icons and labels under the first. The page was requested twice before the first spawn had called back, and the older widget stayed in the container. New `netlink_browser.reds` removes leftovers when a page has spawned (applies to every in-game computer).
+### Added
+- "Keep my FOV", on by default: the device camera always uses the player's current field of view. Before, the 1.6.0 clamp narrowed it, so at FOV 100 the screen looked like FOV 90. Where the panel would have to sit inside the near plane it now covers less of the view instead. Off gives the 1.6.0 behaviour.
+
+Used in game.
+
+## 1.7.2 - 2026-11-29
+### Changed
+- The screen entity is built from the game's own files only: the computer device and its logic from `bunker_laptop.ent`, the screen, UI and zoom camera from `computer_appearance_3.ent`. Up to 1.7.1 it was an edited copy of an entity from Computer Anywhere. The settings NetLink changes are set by `tools/build_ent.py`; the hand-held tablet parts that were never used are left out. Behaviour unchanged.
+
+Used in game.
 
 ## 1.7.1 - 2026-11-23
 ### Fixed

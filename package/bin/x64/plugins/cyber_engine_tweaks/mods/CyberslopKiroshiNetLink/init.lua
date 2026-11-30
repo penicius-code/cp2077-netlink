@@ -1,5 +1,18 @@
--- Cyberslop Kiroshi NetLink 1.7.1 (2026-11-23)
--- 1.7.1: 1.7.0 failed its in-game test (view from the footwell / from behind the seat). Its log: the binding with
+-- Cyberslop Kiroshi NetLink 1.7.4 (2026-11-29)
+-- 1.7.4: Brightness slider (2026-11-29, bug report: text and icons hard to see in a bright room). The screen material's
+--        light output (EmissiveEV 2.5, the value of opaque vanilla screens) is fixed while the game's exposure
+--        follows the room, so in daylight the UI comes out grey. The archive now holds 13 copies of the
+--        screen entity + mesh that differ only in EmissiveEV (+0 .. +6 EV in 0.5 steps); the slider picks
+--        the copy to spawn (no runtime appearance switch: that was 1.3.2, which failed). Changing it while
+--        the feed is open reopens the feed.
+-- 1.7.3: the device camera keeps V's own FOV (2026-11-29, bug report: game FOV 100, NetLink still looked like 90). The
+--        1.6.0 clamp narrowed the camera whenever the panel would sit inside the near plane, which at FOV 100
+--        on 3440x1440 is every on-foot open (camera 60 deg vertical = 90 horizontal). Now the panel stops at
+--        0.115 m and covers less of the view instead ("Keep my FOV", on by default; off = 1.6.0 narrowing).
+--        Home page overlap after scrolling fixed in r6\scripts\CyberslopKiroshiNetLink\netlink_browser.reds.
+-- 1.7.2: netlink_screen.ent rebuilt from the game's own files only (Computer device of
+--        bunker_laptop.ent, screen / UI / zoom camera of computer_appearance_3.ent); no Lua change.
+-- 1.7.1: 1.7.0 failed V's test (view from the footwell / from behind the seat). Its log: the binding with
 --        keepWorldTransform false keeps the device's old world coordinates as an offset from the bound
 --        component (device 3239 m off its camera), and the fallback then took its pose from the FPP camera
 --        component, which is not V's view in a car. Now:
@@ -38,7 +51,7 @@
 --
 -- How it works (2.5 scripts):
 --   * archive\pc\mod\CyberslopKiroshiNetLink.archive has base\cyberslop\kiroshi_netlink\netlink_screen.ent:
---     the vanilla Computer device from Computer Anywhere's tablet_computer.ent, reduced to the screen quad
+--     a vanilla Computer device built from the game's own computer entities, showing only the screen quad
 --     (chunkMask 4, component "computer", no parent) and its zoom camera ("cameraZoomComponent", no parent,
 --     at the entity origin looking +Y at the screen); the UI component "terminalui" hangs on the mesh.
 --   * Open: spawn it with Codeware's DynamicEntitySystem at the active camera, set the device camera FOV to
@@ -56,8 +69,11 @@
 -- already uses another device.
 
 local MOD = 'CyberslopKiroshiNetLink'
-local VERSION = '1.7.1'
+local VERSION = '1.7.4'
 local TEMPLATE = 'base\\cyberslop\\kiroshi_netlink\\netlink_screen.ent'
+local TEMPLATE_STEP = 'base\\cyberslop\\kiroshi_netlink\\netlink_screen_b%02d.ent' -- 1.7.4 brightness steps
+local BRIGHT_STEP, BRIGHT_MAX = 0.5, 6.0 -- EV per step / highest step in the archive (tools\build_ent.py)
+local REOPEN_DELAY = 0.3 -- s idle before the feed reopens with a new brightness
 local TAG = 'CyberslopKiroshiNetLink'
 
 -- Screen quad in mesh space (tablet_c_neo_military.mesh chunk 2) and the mesh rotation used in the .ent.
@@ -104,7 +120,7 @@ local SND_OPEN = 'ui_focus_mode_zooming_in_enter'
 local SND_CLOSE = 'ui_focus_mode_zooming_in_exit'
 
 local defaults = { size = 0.62, opacity = 0.90, offsetX = 0.0, offsetZ = 0.0, sounds = true, log = true,
-                   dim = false, dimAmount = 0.50, simBias = 0.0, simBiasN = 0 }
+                   dim = false, dimAmount = 0.50, simBias = 0.0, simBiasN = 0, keepFov = true, bright = 2.0 }
 local DIM_MAX = 0.95
 local DIM_SYNC = 1.0 -- s between checks that the redscript state matches cfg (it resets on every load)
 local dimT = 0
@@ -239,6 +255,20 @@ local function zoomState()
     return on, dev
 end
 
+-- 1.7.4: brightness step for cfg.bright (EV above the 1.7.3 screen) and the entity file that carries it.
+local function brightStep()
+    local b = tonumber(cfg.bright) or 0
+    if b ~= b then b = 0 end
+    b = math.max(0, math.min(BRIGHT_MAX, b))
+    return math.floor(b / BRIGHT_STEP + 0.5)
+end
+local function templateNow()
+    local k = brightStep()
+    if k <= 0 then return TEMPLATE, 0 end
+    return string.format(TEMPLATE_STEP, k), k
+end
+mod._template = templateNow
+
 local function fovNow()
     local fov
     pcall(function() fov = Game.GetCameraSystem():GetActiveCameraFOV() end)
@@ -258,12 +288,14 @@ end
 
 -- Camera FOV is vertical (1.0.0 log: FOV 58.8 at V's 16:9 setting), so the view width at distance d is
 -- 2 d tan(fov/2) * aspect. size = share of the view width the 23.4 cm screen covers.
--- Returns the screen distance and the device camera FOV: V's FOV, or a narrower one where V's FOV would put
--- the screen inside the near plane (cars, wide FOV, big panel).
+-- Returns the screen distance and the device camera FOV. Where V's FOV would put the screen inside the near
+-- plane (cars, wide FOV, big panel): keepFov (1.7.3, default) keeps V's FOV and the panel at DIST_MIN, so it
+-- covers less of the view; otherwise the camera FOV is narrowed (1.6.0) and the panel keeps its share.
 local function screenGeometry(fov)
     local aspect = aspectNow()
     local d = HALF_W / (cfg.size * math.tan(math.rad(fov) / 2) * aspect)
     if d >= DIST_MIN then return math.min(DIST_MAX, d), fov end
+    if cfg.keepFov then return DIST_MIN, fov end
     local camFov = 2 * math.deg(math.atan(HALF_W / (cfg.size * DIST_MIN * aspect)))
     return DIST_MIN, math.max(CAM_FOV_MIN, math.min(fov, camFov))
 end
@@ -687,8 +719,10 @@ function mod.open()
     bindAnchor(camPos, camRot)
     s.viewTpp = tppOn()
     s.fov = fovNow()
+    local template, bstep = templateNow()
+    s.reopenT = nil
     local spec = DynamicEntitySpec.new()
-    spec.templatePath = TEMPLATE
+    spec.templatePath = template
     spec.position = toVec4(camPos)
     spec.orientation = toQuat(camRot)
     spec.persistState = false
@@ -700,7 +734,8 @@ function mod.open()
     s.id = Game.GetDynamicEntitySystem():CreateEntity(spec)
     s.zoomSeen, s.tries, s.settle = false, 0, 0
     setState('spawning', 'linking')
-    log(string.format('Open from %s, anchor %s, FOV %.1f', source, s.anchorKind, s.fov))
+    log(string.format('Open from %s, anchor %s, FOV %.1f, brightness +%.1f EV', source, s.anchorKind, s.fov,
+                      bstep * BRIGHT_STEP))
     return 'opening'
 end
 
@@ -811,7 +846,11 @@ local function step(dt)
             sound(SND_OPEN)
             if s.r0 then s.cal = newCal() end
             local fovText = string.format('FOV %.0f', s.camFov)
-            if s.camFov < s.fov - 0.05 then fovText = string.format('FOV %.0f narrowed from %.0f', s.camFov, s.fov) end
+            if s.camFov < s.fov - 0.05 then fovText = string.format('FOV %.0f narrowed from %.0f', s.camFov, s.fov)
+            elseif s.dist <= DIST_MIN + 1e-4 then
+                local share = HALF_W / (DIST_MIN * math.tan(math.rad(s.fov) / 2) * aspectNow())
+                if share < cfg.size - 0.005 then fovText = string.format('%s, panel %.2f of the view (max at this FOV)', fovText, share) end
+            end
             setState('open', string.format('open (%s, screen %.2f m, %s)', fovText, s.dist, followText()))
         elseif s.t > ZOOM_TIMEOUT then
             if s.tries < ZOOM_RETRIES then
@@ -919,6 +958,18 @@ local function drawWindow()
     local changed = false
     local val, used = ImGui.SliderFloat('Panel width (share of view)', cfg.size, SIZE_MIN, SIZE_MAX, '%.2f')
     if used then cfg.size = val; changed = true end
+    cfg.keepFov, used = ImGui.Checkbox('Keep my FOV (wide FOV: smaller panel instead of a zoomed view)', cfg.keepFov)
+    if used then changed = true end
+    val, used = ImGui.SliderFloat('Brightness (+1 = twice as bright)', cfg.bright, 0.0, BRIGHT_MAX, '+%.1f EV')
+    if used then
+        val = math.floor(val / BRIGHT_STEP + 0.5) * BRIGHT_STEP
+        if val ~= cfg.bright then cfg.bright = val; changed = true; s.brightDirty = true end
+    end
+    -- a new brightness is another entity file: once the slider is let go, reopen an open feed
+    if s.brightDirty and not ImGui.IsItemActive() then
+        s.brightDirty = false
+        if s.state == 'open' then mod.close(); s.reopenT = REOPEN_DELAY end
+    end
     val, used = ImGui.SliderFloat('Opacity', cfg.opacity, OPACITY_MIN, 1.0, '%.2f')
     if used then cfg.opacity = val; changed = true end
     val, used = ImGui.SliderFloat('Centre left / right (m)', cfg.offsetX, -0.10, 0.10, '%.3f')
@@ -1021,7 +1072,13 @@ registerForEvent('onUpdate', function(dt)
             pcall(function() Game.GetDynamicEntitySystem():DeleteTagged(TAG) end)
         end
     end
-    if s.state == 'idle' then return end
+    if s.state == 'idle' then
+        if s.reopenT then -- 1.7.4: brightness changed while open
+            s.reopenT = s.reopenT - dt
+            if s.reopenT <= 0 then s.reopenT = nil; pcall(mod.open) end
+        end
+        return
+    end
     local ok, e = pcall(step, dt)
     if not ok then
         err('update: ' .. tostring(e))

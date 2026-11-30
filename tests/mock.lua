@@ -285,7 +285,25 @@ check(observers['PlayerPuppet.OnGameAttached'] ~= nil, 'session reset observer r
 press()
 check(st.state == 'spawning', 'press -> spawning')
 local spec = created[#created]
-check(spec.templatePath == 'base\\cyberslop\\kiroshi_netlink\\netlink_screen.ent', 'spawns netlink_screen.ent')
+check(cfg.bright == 2.0 and spec.templatePath == 'base\\cyberslop\\kiroshi_netlink\\netlink_screen_b04.ent',
+      'default brightness +2.0 EV spawns netlink_screen_b04.ent')
+do -- 1.7.4 brightness steps
+    local keep = cfg.bright
+    local function tpl(b) cfg.bright = b; local p, k = mod._template(); return p, k end
+    local p, k = tpl(0)
+    check(p == 'base\\cyberslop\\kiroshi_netlink\\netlink_screen.ent' and k == 0, 'brightness 0 = the 1.7.3 screen file')
+    p, k = tpl(0.5)
+    check(p == 'base\\cyberslop\\kiroshi_netlink\\netlink_screen_b01.ent' and k == 1, 'brightness +0.5 = step 1')
+    p, k = tpl(6)
+    check(p == 'base\\cyberslop\\kiroshi_netlink\\netlink_screen_b12.ent' and k == 12, 'brightness +6 = step 12')
+    p, k = tpl(99)
+    check(k == 12, 'brightness above the range clamps to step 12')
+    p, k = tpl(-3)
+    check(k == 0, 'negative brightness clamps to step 0')
+    p, k = tpl('x')
+    check(k == 0, 'bad config value = step 0')
+    cfg.bright = keep
+end
 check(spec.tags[1] == 'CyberslopKiroshiNetLink' and spec.persistSpawn == false and spec.persistState == false, 'tagged, not persisted')
 tick(0.6)
 check(st.state == 'open' and st.mode == 'bound' and st.bindVia == 'redscript', 'open, device bound to V through redscript')
@@ -305,13 +323,18 @@ player.speed = nil
 closeIt()
 check(next(entities) == nil and printedHas('Follow was bound to V'), 'closed, device deleted, follow logged')
 
------------------------------------------------------------------- 2. geometry clamp (1.6.0)
+------------------------------------------------------------------ 2. geometry clamp (1.6.0, keepFov 1.7.3)
 do
     local g = mod._geometry
+    check(cfg.keepFov == true, 'keepFov on by default')
     local d80, f80 = g(60)
     check(d80 >= 0.115 and f80 == 60, string.format('FOV 60: %.3f m, camera FOV unchanged', d80))
     local d110, f110 = g(110)
-    check(near(d110, 0.115) and f110 < 110, string.format('FOV 110: clamped to 0.115 m, camera FOV %.1f', f110))
+    check(near(d110, 0.115) and f110 == 110, string.format('FOV 110, keepFov: 0.115 m, camera keeps FOV %.1f', f110))
+    cfg.keepFov = false
+    d110, f110 = g(110)
+    check(near(d110, 0.115) and f110 < 110, string.format('FOV 110, keepFov off: 0.115 m, camera FOV narrowed to %.1f', f110))
+    cfg.keepFov = true
 end
 
 ------------------------------------------------------------------ 3. car at 108 km/h, first person (autodrive)
@@ -553,6 +576,26 @@ hotkeys.netlink_dim.fn()
 check(dimSys.on == false, 'hotkey off')
 dimAvailable = false
 check(pcall(hotkeys.netlink_dim.fn), 'missing redscript system: no crash')
+
+------------------------------------------------------------------ brightness change while open (1.7.4)
+do
+    if st.state ~= 'idle' then closeIt() end
+    vehicle = nil
+    cfg.bright = 2.0
+    press(); tick(0.8)
+    check(st.state == 'open', 'open for the brightness change')
+    local n = #created
+    cfg.bright = 4.0 -- what the window does once the slider is let go:
+    mod.close(); st.reopenT = 0.3
+    tick(3.0)
+    check(#created == n + 1 and created[#created].templatePath == 'base\\cyberslop\\kiroshi_netlink\\netlink_screen_b08.ent',
+          'feed reopened with netlink_screen_b08.ent')
+    check(st.state == 'open' and st.reopenT == nil, 'open again, no second reopen pending')
+    closeIt()
+    tick(1.0)
+    check(st.state == 'idle' and #created == n + 1, 'a normal close does not reopen')
+    cfg.bright = 2.0
+end
 
 realPrint(string.format('\n%d/%d checks passed', checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)
