@@ -13,6 +13,7 @@ local hotkeys, events, observers = {}, {}, {}
 function registerHotkey(id, label, fn) hotkeys[id] = { label = label, fn = fn } end
 function registerForEvent(e, fn) events[e] = fn end
 function ObserveAfter(c, m, fn) observers[c .. '.' .. m] = fn end
+function Observe(c, m, fn) observers[c .. '.' .. m] = fn end
 function IsDefined(x) return x ~= nil end
 local printed = {}
 local realPrint = print
@@ -595,6 +596,33 @@ do
     tick(1.0)
     check(st.state == 'idle' and #created == n + 1, 'a normal close does not reopen')
     cfg.bright = 2.0
+end
+
+------------------------------------------------------------------ open request from redscript (1.7.5)
+do
+    if st.state ~= 'idle' then closeIt() end
+    vehicle = nil
+    local open, toggle = observers['PlayerPuppet.CyberslopNetLinkOpen'], observers['PlayerPuppet.CyberslopNetLinkToggle']
+    check(open ~= nil and toggle ~= nil, 'request observers registered')
+    local n = #created
+    open()
+    check(st.state == 'idle' and #created == n and mod._request() == 'open', 'request only noted inside the script call')
+    tick(0.8)
+    check(st.state == 'open' and #created == n + 1 and mod._request() == nil, 'open request opens the feed')
+    open(); tick(0.5)
+    check(st.state == 'open' and #created == n + 1, 'open request while open: nothing happens')
+    toggle(); tick(1.6)
+    check(st.state == 'idle', 'toggle request closes')
+    toggle(); tick(0.8)
+    check(st.state == 'open' and #created == n + 2, 'toggle request opens')
+    closeIt()
+    bb.SceneTier = 4; screen = {}
+    open(); tick(0.3)
+    check(#created == n + 2 and st.state == 'idle' and screen[1] == 'NetLink unavailable: cinematic scene',
+          'open request refused in a cinematic scene')
+    bb.SceneTier = 1
+    open(); observers['PlayerPuppet.OnGameAttached'](); tick(0.5)
+    check(#created == n + 2 and st.state == 'idle', 'a pending request does not survive a load')
 end
 
 realPrint(string.format('\n%d/%d checks passed', checks - fails, checks))

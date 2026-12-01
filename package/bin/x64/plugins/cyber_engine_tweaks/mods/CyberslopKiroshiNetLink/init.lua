@@ -1,5 +1,10 @@
--- Cyberslop Kiroshi NetLink 1.7.4 (2026-11-29)
--- 1.7.4: Brightness slider (2026-11-29, bug report: text and icons hard to see in a bright room). The screen material's
+-- Cyberslop Kiroshi NetLink 1.7.5 (2026-11-30)
+-- 1.7.5: other mods can open the NetLink (Nexus request 2026-11-30: a row in Smartphone's Services tab).
+--        r6\scripts\CyberslopKiroshiNetLink\netlink_api.reds adds two empty methods to the player,
+--        CyberslopNetLinkOpen() and CyberslopNetLinkToggle(); this file observes them and serves the request
+--        on the next frame, with the same refusals as the hotkey. The Smartphone row itself is a
+--        separate optional add-on (compiled only with Smartphone).
+-- 1.7.4: Brightness slider (2026-11-29, design goal: text and icons hard to see in a bright room). The screen material's
 --        light output (EmissiveEV 2.5, the value of opaque vanilla screens) is fixed while the game's exposure
 --        follows the room, so in daylight the UI comes out grey. The archive now holds 13 copies of the
 --        screen entity + mesh that differ only in EmissiveEV (+0 .. +6 EV in 0.5 steps); the slider picks
@@ -69,7 +74,7 @@
 -- already uses another device.
 
 local MOD = 'CyberslopKiroshiNetLink'
-local VERSION = '1.7.4'
+local VERSION = '1.7.5'
 local TEMPLATE = 'base\\cyberslop\\kiroshi_netlink\\netlink_screen.ent'
 local TEMPLATE_STEP = 'base\\cyberslop\\kiroshi_netlink\\netlink_screen_b%02d.ent' -- 1.7.4 brightness steps
 local BRIGHT_STEP, BRIGHT_MAX = 0.5, 6.0 -- EV per step / highest step in the archive (tools\build_ent.py)
@@ -130,6 +135,8 @@ local cfg = {}
 local mod = { version = VERSION }
 local overlay = false
 local bootPurge = nil -- 1.6.1: s until the tagged leftovers of a reloaded instance are deleted
+local request = nil -- 1.7.5: 'open' / 'toggle' asked through netlink_api.reds, served in onUpdate
+local API = { CyberslopNetLinkOpen = 'open', CyberslopNetLinkToggle = 'toggle' }
 
 -- state: idle | spawning | opening | open | closing | purge
 local s = { state = 'idle', t = 0, id = nil, ent = nil, anchor = nil, offPos = nil, offRot = nil,
@@ -1041,6 +1048,18 @@ registerHotkey('netlink', 'Open / close Kiroshi NetLink', function()
     if not ok then err('hotkey: ' .. tostring(e)); pcall(reset, 'error') end
 end)
 
+-- 1.7.5: a request from redscript. The observer only notes it (it runs inside the caller's script call);
+-- onUpdate serves it. 'open' while the feed is up or busy does nothing, 'toggle' is the hotkey.
+local function serveRequest()
+    local what = request
+    request = nil
+    if what == 'open' and s.state ~= 'idle' then return end
+    log('Request from a script: ' .. what)
+    local ok, e
+    if what == 'open' then ok, e = pcall(mod.open) else ok, e = pcall(mod.toggle) end
+    if not ok then err('request: ' .. tostring(e)); pcall(reset, 'error') end
+end
+
 registerHotkey('netlink_dim', 'Darken screen on / off', function()
     local ok, e = pcall(mod.toggleDim)
     if not ok then err('dim hotkey: ' .. tostring(e)) end
@@ -1055,7 +1074,12 @@ registerForEvent('onInit', function()
         s.id, s.ent, s.anchor, s.last = nil, nil, nil, nil
         s.state, s.t, s.status, s.zoomSeen = 'idle', 0, 'idle', false
         clearFollow()
+        request = nil
     end)
+    for name, what in pairs(API) do
+        local ok, e = pcall(Observe, 'PlayerPuppet', name, function() request = what end)
+        if not ok then err('no ' .. name .. ' (netlink_api.reds missing?): ' .. tostring(e)) end
+    end
     print('[KiroshiNetLink] Ready v' .. VERSION)
 end)
 
@@ -1072,6 +1096,7 @@ registerForEvent('onUpdate', function(dt)
             pcall(function() Game.GetDynamicEntitySystem():DeleteTagged(TAG) end)
         end
     end
+    if request then serveRequest() end
     if s.state == 'idle' then
         if s.reopenT then -- 1.7.4: brightness changed while open
             s.reopenT = s.reopenT - dt
@@ -1110,4 +1135,5 @@ end)
 mod._state = s
 mod._step = step
 mod._cfg = cfg
+mod._request = function() return request end
 return mod

@@ -2,6 +2,12 @@
 
 Versions 1.0.0 to 1.6.1 were built and used on game version 2.31; 1.7.0 and later are for 2.5. Shelved versions never replaced the installed one. Where only a range of dates is known, the range is given.
 
+## 1.7.5 - 2026-11-30
+### Added
+- Other redscript mods can open the NetLink: `netlink_api.reds` (module `CyberslopNetLink`) adds two empty methods to the player, `CyberslopNetLinkOpen()` (does nothing while the screen is open or busy) and `CyberslopNetLinkToggle()` (same as the hotkey). The CET script observes them, notes the request and serves it on the next frame with the same refusals as the hotkey. A request pending across a load is dropped. Made for a Services row in another author's phone mod, which is a separate optional add-on and not part of this repository.
+
+Mock 96 of 96 (8 new checks for the request path). Not run in game yet.
+
 ## 1.7.4 - 2026-11-29
 ### Added
 - Brightness slider in the window (+0.0 to +6.0 EV in 0.5 steps, default +2.0; +1 EV is twice the light). Text and icons were hard to read in bright rooms because the screen material's light output is fixed while the game's exposure follows the scene. The archive holds 13 copies of the screen entity and mesh that differ only in that value; the slider picks which one is spawned. Changing it with the screen open reopens it.

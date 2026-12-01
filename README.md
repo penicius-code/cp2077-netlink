@@ -1,11 +1,13 @@
 # Kiroshi NetLink
 
 Opens an in-game computer screen straight in the player's Kiroshi optics in Cyberpunk 2077: one key, and the screen floats in view on foot and in cars, with an optional screen dimmer. Single-player only.
-Version 1.7.4 | For game version 2.5 | Status: 1.1.0 and 1.3.0 used in game on 2.31; 1.7.1 to 1.7.3 used in game on 2.5; 1.7.4 not run in game yet
+Version 1.7.5 | For game version 2.5 | Status: 1.1.0 and 1.3.0 used in game on 2.31; 1.7.1 to 1.7.3 used in game on 2.5; 1.7.4 and 1.7.5 not run in game yet
 
-**Download:** [latest release](https://github.com/penicius-code/cp2077-netlink/releases/latest) (zip; install steps below)
+**Download:** [latest release](https://github.com/penicius-code/cp2077-netlink/releases/latest) (zip; install steps below), or [Nexus Mods](https://www.nexusmods.com/cyberpunk2077/mods/40042) (ready to install, with the screen archive)
 
 > This is an unofficial fan work and is not approved/endorsed by CD PROJEKT RED. No game files are included.
+
+Published on Nexus Mods as "Cyberslop Kiroshi NetLink" (version 1.7.4 there): <https://www.nexusmods.com/cyberpunk2077/mods/40042>
 
 <img src="docs/media/netlink-home.png" width="720" alt="The NetLink home screen with the sites installed on the test setup">
 
@@ -22,7 +24,7 @@ Reading mail, the NET or a shop page in the game means walking to a computer, or
 
 ## What I built
 
-A Cyber Engine Tweaks script (1,113 lines of Lua) and three small redscript files (106 lines). On one key, the script spawns a stripped-down copy of the game's own computer device just in front of the player's eyes and switches to the game's own device view, the same path used at any computer in the world. The screen follows the player on foot and in a car until it is closed. It changes: it adds a temporary computer device in front of the player while the screen is open, and with the dimmer on it darkens the whole picture.
+A Cyber Engine Tweaks script (1,139 lines of Lua) and four small redscript files (123 lines). On one key, the script spawns a stripped-down copy of the game's own computer device just in front of the player's eyes and switches to the game's own device view, the same path used at any computer in the world. The screen follows the player on foot and in a car until it is closed. It changes: it adds a temporary computer device in front of the player while the screen is open, and with the dimmer on it darkens the whole picture.
 
 ## How it works
 
@@ -33,6 +35,7 @@ A Cyber Engine Tweaks script (1,113 lines of Lua) and three small redscript file
 - **Follow (1.7.1).** The device is bound to the player's body root inside the engine (`netlink_bind.reds` wraps the engine call; the script can also call it directly). Its camera is then lined up against the player's real view: the rendered camera is measured relative to the player or the car before the zoom, the device camera the same way after it, and the difference is taken out through local transforms. If the binding does not hold, the device falls back to being moved every frame, as in 1.6.1.
 - **Refused** where the game camera is not the player's: cinematic scenes, braindance, the autodrive cinematic camera, while dead, while controlling a camera or turret, or while already using another device. Getting in or out of a vehicle or switching the vehicle camera closes the screen.
 - **Home page drawn twice (1.7.3).** The game's browser can spawn its home page twice when it is asked for it twice within a few frames, which NetLink does by opening and zooming in at once; the older copy stayed under the new one. `netlink_browser.reds` removes any leftover page widget when a page has spawned. This applies to every in-game computer.
+- **Open from other mods (1.7.5).** `netlink_api.reds` adds two empty methods to the player, `CyberslopNetLinkOpen()` and `CyberslopNetLinkToggle()`. The script observes them and serves the request on the next frame, with the same refusals as the hotkey. A caller guards its code with `@if(ModuleExists("CyberslopNetLink"))` so it still compiles without NetLink.
 - **Dimmer.** `netlink_dim.reds` adds one dark grading layer to DigitalVixen Core's colour grading service. The script turns it on and off and sets the darkness. It also works when the screen is closed.
 
 ```text
@@ -41,8 +44,9 @@ package/
   r6/scripts/CyberslopKiroshiNetLink/netlink_bind.reds                         engine binding helpers
   r6/scripts/CyberslopKiroshiNetLink/netlink_dim.reds                          screen dimmer layer
   r6/scripts/CyberslopKiroshiNetLink/netlink_browser.reds                      home page fix for the game's browser
+  r6/scripts/CyberslopKiroshiNetLink/netlink_api.reds                          open / toggle request for other mods
   (archive/pc/mod/CyberslopKiroshiNetLink.archive is not here: see Install)
-tests/mock.lua       runs init.lua against a small physical model of the game (88 checks)
+tests/mock.lua       runs init.lua against a small physical model of the game (96 checks)
 tools/build_ent.py   builds the 13 screen entities / meshes from game files and packs the archive
 ```
 
@@ -70,7 +74,7 @@ Not tested from this repository; these steps describe the layout the mod was dev
    - Serialize three game files to JSON with WolvenKit and put them in `tools\source\`: `bunker_laptop.ent.json` from `ep1\gameplay\devices\masters\computers\bunker_laptop.ent` (in the Phantom Liberty archives), `computer_appearance_3.ent.json` from `base\gameplay\devices\masters\computers\appearances\computer_appearance_3.ent`, and `tablet_c_neo_military.mesh.json` from `base\environment\decoration\electronics\devices\tablet\tablet_c_neo_military.mesh`.
    - Run `python -I -X utf8 tools\build_ent.py`. It first checks the structure of the two source entities, builds the screen entity and its 12 brighter copies, converts them back, checks the result survived a round trip, and writes `src\archive\pc\mod\CyberslopKiroshiNetLink.archive` under the repository folder (the layout of the development folder; `.gitignore` keeps it out of the repository).
    - Copy that file into the game's `archive\pc\mod\`.
-4. Start the game. The CET console shows `[KiroshiNetLink] Ready v1.7.4`. Bind "Open / close Kiroshi NetLink" in CET > Bindings and press it.
+4. Start the game. The CET console shows `[KiroshiNetLink] Ready v1.7.5`. Bind "Open / close Kiroshi NetLink" in CET > Bindings and press it.
 
 Without DigitalVixen Core the redscript compile fails because of `netlink_dim.reds`. The Lua script treats the dimmer as optional (it logs that the dimmer is missing), so leaving out that one file should keep the rest working without the dimmer. That has not been tested.
 
@@ -123,8 +127,9 @@ Hotkeys in CET > Bindings, both unbound by default: "Open / close Kiroshi NetLin
 | 1.7.2 | 2.5 | Screen entity built from the game's own files only. Used in game. |
 | 1.7.3 | 2.5 | Home page fix and Keep my FOV. Used in game. |
 | 1.7.4 | 2.5 | Brightness slider. Not run in game yet. |
+| 1.7.5 | 2.5 | Open request for other mods. Not run in game yet. |
 
-Checked for 1.7.1 before release: the redscript compile of the installed script set with the new file gave 0 errors and 6 warnings (the same 6 as before). Checked for 1.7.2 to 1.7.4: the build script checks both source entities and the round trip of all 13 entities and meshes; the first one is byte-identical to the 1.7.2 build; the redscript compile gave 0 errors. Checked for this repository: `tests/mock.lua` passes 88 of 88 checks on the published `init.lua` with LuaJIT. The mock models a moving car, a camera reported one frame late, teleports that land one frame late and a device that rides the player's body root once bound. It covers standing, running, 108 km/h in first and third person, a bend, uneven frame times, a binding that does nothing or lands far away, a camera that ignores its local transform, leaving the car, the camera toggle, refusals, timeouts, error recovery, the dimmer, Keep my FOV and the brightness steps.
+Checked for 1.7.1 before release: the redscript compile of the installed script set with the new file gave 0 errors and 6 warnings (the same 6 as before). Checked for 1.7.2 to 1.7.4: the build script checks both source entities and the round trip of all 13 entities and meshes; the first one is byte-identical to the 1.7.2 build; the redscript compile gave 0 errors. Checked for this repository: `tests/mock.lua` passes 96 of 96 checks on the published `init.lua` with LuaJIT. The mock models a moving car, a camera reported one frame late, teleports that land one frame late and a device that rides the player's body root once bound. It covers standing, running, 108 km/h in first and third person, a bend, uneven frame times, a binding that does nothing or lands far away, a camera that ignores its local transform, leaving the car, the camera toggle, refusals, timeouts, error recovery, the dimmer, Keep my FOV, the brightness steps and open / toggle requests from other mods.
 
 ## Compatibility
 
@@ -155,7 +160,7 @@ Checked for 1.7.1 before release: the redscript compile of the installed script 
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md). Latest: 1.7.4 (2026-11-29): brightness slider.
+See [CHANGELOG.md](CHANGELOG.md). Latest: 1.7.5 (2026-11-30): other mods can open or toggle the NetLink through two redscript methods.
 
 ## Credits and licence
 
